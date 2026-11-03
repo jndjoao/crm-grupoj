@@ -7,7 +7,8 @@ const FUNIS={
 };
 const ETAPAS_ANTIGAS=['Novo','Contatado','Qualificado','Proposta','Negociação','Ganho','Perdido'];
 const ORIGENS=['Indicação','WhatsApp','Instagram','Site','Google','Evento','Ligação ativa','Outro'];
-let leads=[],edit=null,view='b',funil='cliente';
+let leads=[],edit=null,view='b',funil='cliente',etapaSel=null;
+const mobile=()=>matchMedia('(max-width:640px)').matches;
 const $=id=>document.getElementById(id);
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 let synced=new Map(),chain=Promise.resolve(),warned=false,live=false;
@@ -100,10 +101,18 @@ function kpis(){
 }
 function cardH(l){
   const c=temp(l)[1].replace('t-','c-');
+  const mv=mobile()?`<select class="mv" data-id="${l.id}" aria-label="Mover de etapa">${FUNIS[tipoDe(l)].etapas.map(e=>`<option${e===l.etapa?' selected':''}>${e}</option>`).join('')}</select>`:'';
   return `<div class="card ${c}" draggable="true" data-id="${l.id}">
   <div class="ch"><span class="av">${esc((l.nome||'?').trim().charAt(0).toUpperCase())}</span><div class="cn"><strong>${esc(l.nome)}</strong><small>${esc(l.empresa||l.interesse||'')}</small></div></div>
   <div class="vr"><b class="val">${l.valor?brl(l.valor):'&nbsp;'}</b>${tag(l)}</div>
+  ${mv}
   <div class="cf"><small class="${atrasado(l)?'late':''}">${l.prox?'Contato: '+fmtD(l.prox).slice(0,5):'Sem follow-up'}</small><span>${gc(l)} ${wa(l)}</span></div></div>`;
+}
+function ligaMv(v){
+  v.querySelectorAll('.mv').forEach(s=>{
+    s.onclick=e=>e.stopPropagation();
+    s.onchange=()=>{const l=leads.find(x=>x.id===s.dataset.id);if(l){l.etapa=s.value;save();render()}};
+  });
 }
 function render(){
   kpis();
@@ -111,12 +120,21 @@ function render(){
   const v=$('view');
   if(!leads.some(l=>tipoDe(l)===funil)){v.innerHTML='<div class="empty">Nenhum lead neste funil ainda. Clique em "+ Novo lead" ou importe um CSV.</div>';return}
   if(view==='b'){
-    v.innerHTML='<div class="board">'+FUNIS[funil].etapas.map(e=>{const L=f.filter(l=>l.etapa===e);
+    const et=FUNIS[funil].etapas;let chips='',ets=et;
+    if(mobile()){
+      if(!et.includes(etapaSel))etapaSel=et.find(e=>f.some(l=>l.etapa===e))||et[0];
+      chips='<div class="chips">'+et.map((e,i)=>`<button class="chip${e===etapaSel?' on':''}" data-e="${e}"><i class="dot d${i}"></i>${e}<b>${f.filter(l=>l.etapa===e).length}</b></button>`).join('')+'</div>';
+      ets=[etapaSel];
+    }
+    v.innerHTML=chips+'<div class="board">'+ets.map(e=>{const L=f.filter(l=>l.etapa===e);
       return `<div class="col" data-e="${e}"><h3><span><i class="dot d${FUNIS[funil].etapas.indexOf(e)}"></i>${e}</span><small>${L.length} · ${brl(L.reduce((a,l)=>a+(+l.valor||0),0))}</small></h3>${L.map(cardH).join('')}</div>`}).join('')+'</div>';
     v.querySelectorAll('.card').forEach(c=>{
       c.onclick=()=>abrir(c.dataset.id);
       c.ondragstart=ev=>ev.dataTransfer.setData('text/plain',c.dataset.id);
     });
+    v.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{etapaSel=b.dataset.e;render()});
+    const on=v.querySelector('.chip.on'),ch=v.querySelector('.chips');if(on&&ch)ch.scrollLeft=on.offsetLeft-20;
+    ligaMv(v);
     v.querySelectorAll('.col').forEach(c=>{
       c.ondragover=ev=>ev.preventDefault();
       c.ondrop=ev=>{ev.preventDefault();const l=leads.find(x=>x.id===ev.dataTransfer.getData('text/plain'));if(l){l.etapa=c.dataset.e;save();render()}};
@@ -125,6 +143,11 @@ function render(){
     let L=f;
     if(view==='a')L=f.filter(l=>l.prox&&!fechada(l)).sort((a,b)=>a.prox.localeCompare(b.prox));
     else L=[...f].sort((a,b)=>score(b)-score(a));
+    if(mobile()){
+      v.innerHTML=L.length?'<div class="mlist">'+L.map(x=>cardH(x)).join('')+'</div>':'<div class="empty">Nada por aqui.</div>';
+      v.querySelectorAll('.card').forEach(c=>c.onclick=()=>abrir(c.dataset.id));
+      ligaMv(v);return;
+    }
     v.innerHTML=L.length?`<div class="tw"><table><tr><th>Lead</th><th>Etapa</th><th>Qualificação</th><th>Valor</th><th>Origem</th><th>Próx. contato</th><th></th></tr>`+
       L.map(l=>`<tr class="c" data-id="${l.id}"><td><b>${esc(l.nome)}</b><br><small>${esc(l.empresa)}</small></td><td>${l.etapa}</td><td>${tag(l)}</td><td>${l.valor?brl(l.valor):'-'}</td><td>${esc(l.origem)}</td><td class="${atrasado(l)?'late':''}">${fmtD(l.prox)}</td><td>${gc(l)} ${wa(l)}</td></tr>`).join('')+'</table></div>':'<div class="empty">Nada por aqui.</div>';
     v.querySelectorAll('tr.c').forEach(r=>r.onclick=()=>abrir(r.dataset.id));
@@ -191,3 +214,8 @@ $('lbtn').onclick=async()=>{
 $('lsenha').onkeydown=e=>{if(e.key==='Enter')$('lbtn').click()};
 $('out').onclick=async()=>{await sb.auth.signOut();location.reload()};
 sb.auth.getSession().then(({data})=>{if(data.session)entrar();else $('login').hidden=false});
+
+// ---- Menu do celular e ajuste ao girar/redimensionar ----
+$('mn').onclick=e=>{e.stopPropagation();document.querySelector('.more').classList.toggle('open')};
+document.addEventListener('click',()=>document.querySelector('.more').classList.remove('open'));
+try{matchMedia('(max-width:640px)').addEventListener('change',()=>render())}catch(e){}

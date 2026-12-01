@@ -26,3 +26,6 @@ Suba a pasta na Netlify, Vercel ou GitHub Pages. É só HTML, sem build.
 - Cada lead tem o campo *Funil* (Clientes ou Oficinas). Leads antigos sem funil entram em Clientes; os de "Credenciamento de oficina" migram sozinhos para Oficinas.
 - No CSV, a coluna `Tipo` (Cliente ou Oficina) define o funil. Sem ela, o CRM identifica pelo interesse.
 - Atualizando uma instalação existente: mantenha o seu `config.js` e substitua os demais arquivos.
+
+## Versão mobile (app instalável)
+O CRM é responsivo e também funciona como app (PWA). No celular, abra o link publicado e use **Adicionar à tela inicial** (Safari: Compartilhar > Adicionar à Tela de Início; Chrome: menu > Instalar app). Ele abre em tela cheia, com ícone próprio.
